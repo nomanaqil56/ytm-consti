@@ -8,9 +8,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
-use egui::{Color32, CornerRadius, FontId, Galley, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, FontId, Galley, Pos2, Rect, Stroke, Ui, Vec2, pos2, vec2};
 
-use super::widgets::{self, icon_button, named};
+use super::widgets::{self, icon_button};
 use super::{App, pace};
 use crate::lyrics::{Line, Lyrics, Part, Sync};
 use crate::theme::{self, icon};
@@ -152,12 +152,12 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, now: f64) {
         app.constellation.nodes.clear();
         // If the cover colors for this track are already decoded, start directly from them.
         if !app.art_uncovered
-            && let Some(art) = app.cover_colours()
+            && let Some(bases) = app.cover_colours().map(|art| art.palette)
         {
-            let p = Palette::from_bases(art.palette);
+            let p = Palette::from_bases(bases);
             app.constellation.current_palette = p;
             app.constellation.target_palette = p;
-            app.constellation.palette_key = Some((track.id.clone(), false, art.palette));
+            app.constellation.palette_key = Some((track.id.clone(), false, bases));
         }
     }
 
