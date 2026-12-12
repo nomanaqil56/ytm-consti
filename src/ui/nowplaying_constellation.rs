@@ -1,7 +1,8 @@
 //! Now Playing constellation experience (standard Now Playing window & fullscreen):
 //! Stage 1: pure `#000000` cinematic album artwork + song title introduction (~3 s + fade-out).
-//! Stage 2: pure `#000000` sequential lyrical batches with large readable typography, intentional
-//! composed constellation paths, subtle star dots, thin animated connections, and smooth batch fades.
+//! Stage 2: pure `#000000` compact centered lyric constellations in a restrained warm gold/amber
+//! palette with tiny four-point stars, deep crimson active star accent, subtle dark amber lines,
+//! typographic size hierarchy, generous negative space, and smooth phrase fades.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -21,20 +22,29 @@ const INTRO_FADE_OUT_SECS: f64 = 0.70;
 const INTRO_TOTAL_SECS: f64 = INTRO_HOLD_END_SECS + INTRO_FADE_OUT_SECS; // 3.70 s
 const STAGE2_ENTRY_FADE_SECS: f64 = 0.35;
 
-/// Default quiet celestial palette used only while waiting for a cover or when a song has none.
-const FALLBACK_BASE: [Color32; 3] = [
-    Color32::from_rgb(132, 148, 178),
-    Color32::from_rgb(116, 134, 168),
-    Color32::from_rgb(152, 160, 186),
-];
+/// Restrained reference colors anchoring the constellation palette regardless of album art hue.
+const REF_GOLD_PROMINENT: Color32 = Color32::from_rgb(0xC9, 0xA4, 0x5C); // #C9A45C
+const REF_GOLD_MUTED: Color32 = Color32::from_rgb(0x92, 0x75, 0x43);     // #927543
+const REF_LINE_AMBER: Color32 = Color32::from_rgb(0x5D, 0x48, 0x2A);     // #5D482A
+const REF_STAR_GOLD: Color32 = Color32::from_rgb(0xC6, 0xA4, 0x5A);      // #C6A45A
+const REF_STAR_ACTIVE: Color32 = Color32::from_rgb(0xA8, 0x00, 0x12);    // #A80012
+const REF_GOLD_ACTIVE: Color32 = Color32::from_rgb(0xD2, 0xB1, 0x6D);    // #D2B16D
+const REF_BORDER_CRIMSON: Color32 = Color32::from_rgb(0x5A, 0x07, 0x10); // subtle dark red perimeter
 
-/// Derived color set for one stop of the constellation: dark dot, lighter line, restrained word.
+/// Default warm neutral base used when no cover art is decoded yet.
+const FALLBACK_BASE: [Color32; 3] = [REF_GOLD_PROMINENT, REF_GOLD_MUTED, REF_STAR_GOLD];
+
+/// Derived color set for one stop of the constellation: warm gold stars, dark crimson active star,
+/// dark amber hairlines, and hierarchical warm golden typography.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ColorStop {
-    dot: Color32,
+    star: Color32,
+    star_active: Color32,
     line: Color32,
-    word: Color32,
+    word_muted: Color32,
+    word_prominent: Color32,
     word_active: Color32,
+    border: Color32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,10 +66,13 @@ impl Palette {
     fn lerp(a: Self, b: Self, t: f32) -> Self {
         Self {
             stops: std::array::from_fn(|i| ColorStop {
-                dot: theme::lerp_color(a.stops[i].dot, b.stops[i].dot, t),
+                star: theme::lerp_color(a.stops[i].star, b.stops[i].star, t),
+                star_active: theme::lerp_color(a.stops[i].star_active, b.stops[i].star_active, t),
                 line: theme::lerp_color(a.stops[i].line, b.stops[i].line, t),
-                word: theme::lerp_color(a.stops[i].word, b.stops[i].word, t),
+                word_muted: theme::lerp_color(a.stops[i].word_muted, b.stops[i].word_muted, t),
+                word_prominent: theme::lerp_color(a.stops[i].word_prominent, b.stops[i].word_prominent, t),
                 word_active: theme::lerp_color(a.stops[i].word_active, b.stops[i].word_active, t),
+                border: theme::lerp_color(a.stops[i].border, b.stops[i].border, t),
             }),
         }
     }
@@ -71,12 +84,23 @@ impl Palette {
         let t = p - p.floor();
         let (a, b) = (self.stops[i0], self.stops[i1]);
         ColorStop {
-            dot: theme::lerp_color(a.dot, b.dot, t),
+            star: theme::lerp_color(a.star, b.star, t),
+            star_active: theme::lerp_color(a.star_active, b.star_active, t),
             line: theme::lerp_color(a.line, b.line, t),
-            word: theme::lerp_color(a.word, b.word, t),
+            word_muted: theme::lerp_color(a.word_muted, b.word_muted, t),
+            word_prominent: theme::lerp_color(a.word_prominent, b.word_prominent, t),
             word_active: theme::lerp_color(a.word_active, b.word_active, t),
+            border: theme::lerp_color(a.border, b.border, t),
         }
     }
+}
+
+/// Visual hierarchy role for one word in a lyrical batch, stable across the entire batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WordRole {
+    Anchor,
+    Supporting,
+    Minor,
 }
 
 /// Word event extracted from synchronized lyrics before spatial layout.
@@ -98,9 +122,10 @@ struct BatchSpec {
     fade_end: f64,
 }
 
-/// Laid-out constellation node with deterministic position and cached text galley.
+/// Laid-out constellation node with deterministic position, role, and cached text galley.
 struct Node {
     galley: Arc<Galley>,
+    role: WordRole,
     dot: Pos2,
     label_rect: Rect,
     start: f64,
@@ -398,11 +423,18 @@ fn palette_close(a: &Palette, b: &Palette) -> bool {
         x.r().abs_diff(y.r()) <= 1 && x.g().abs_diff(y.g()) <= 1 && x.b().abs_diff(y.b()) <= 1
     };
     a.stops.iter().zip(&b.stops).all(|(x, y)| {
-        near(x.dot, y.dot) && near(x.line, y.line) && near(x.word, y.word) && near(x.word_active, y.word_active)
+        near(x.star, y.star)
+            && near(x.star_active, y.star_active)
+            && near(x.line, y.line)
+            && near(x.word_muted, y.word_muted)
+            && near(x.word_prominent, y.word_prominent)
+            && near(x.word_active, y.word_active)
+            && near(x.border, y.border)
     })
 }
 
 fn paint_constellation(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model::Track, now: f64, stage2_alpha: f32) {
+    paint_stage_border(ui, rect, &app.constellation.current_palette, stage2_alpha);
     let Some((id, set)) = app.lyrics.take() else {
         // Lyrics still loading: stay on the calm pure-black night sky.
         return;
@@ -498,13 +530,13 @@ fn paint_constellation_with_lyrics(
     let active_idx = nodes.iter().rposition(|n| n.start <= t);
     let palette = app.constellation.current_palette;
     let stop = palette.at(batch.palette_phase);
-    let stroke_w = (min_dim * 0.0011).clamp(0.85, 1.2);
-    let base_dot_r = (min_dim * 0.0020).clamp(1.6, 2.2);
-    let active_dot_r = (base_dot_r + 0.45).min(2.65);
+    let stroke_w = (min_dim * 0.0010).clamp(0.60, 0.90);
+    let base_star_r = (min_dim * 0.0033).clamp(2.0, 2.7);
+    let active_star_r = (base_star_r * 1.30).clamp(2.6, 3.4);
     let painter = ui.painter();
     let mut animating = t >= batch.fade_start && t < batch.fade_end;
 
-    // Pass 1: connecting lines within the current batch only (trimmed around subtle dots).
+    // Pass 1: thin, subtle dark amber connecting lines within the current batch only.
     for i in 1..nodes.len() {
         let node = &nodes[i];
         if t < node.start {
@@ -536,21 +568,21 @@ fn paint_constellation_with_lyrics(
             continue;
         }
         let dir = delta / dist;
-        let prev_r = if active_idx == Some(i - 1) { active_dot_r } else { base_dot_r };
-        let cur_r = if active_idx == Some(i) { active_dot_r } else { base_dot_r };
+        let prev_r = if active_idx == Some(i - 1) { active_star_r } else { base_star_r };
+        let cur_r = if active_idx == Some(i) { active_star_r } else { base_star_r };
 
-        let trim_start = (prev_r + 1.0).min(dist * 0.20);
-        let full_end = to - dir * (cur_r * dot_t + 0.9).min(dist * 0.20);
+        let trim_start = (prev_r + 1.1).min(dist * 0.22);
+        let full_end = to - dir * (cur_r * dot_t + 1.0).min(dist * 0.22);
         let start_pt = from + dir * trim_start;
         let end_pt = start_pt.lerp(full_end, line_t);
         if start_pt.distance_sq(end_pt) <= 0.25 {
             continue;
         }
 
-        painter.line_segment([start_pt, end_pt], Stroke::new(stroke_w, theme::with_alpha(stop.line, 0.85 * alpha_scale)));
+        painter.line_segment([start_pt, end_pt], Stroke::new(stroke_w, theme::with_alpha(stop.line, 0.56 * alpha_scale)));
     }
 
-    // Pass 2: subtle dark star dots and large readable lyric words of the active batch.
+    // Pass 2: tiny four-point stars and warm golden hierarchical lyric words of the active batch.
     for (i, node) in nodes.iter().enumerate() {
         if t < node.start {
             break;
@@ -577,9 +609,19 @@ fn paint_constellation_with_lyrics(
 
         let is_active = active_idx == Some(i);
         if dot_t > 0.001 {
-            let target_r = if is_active { active_dot_r } else { base_dot_r };
+            let target_r = if is_active { active_star_r } else { base_star_r };
             let r = target_r * (0.55 + 0.45 * dot_t);
-            painter.circle_filled(node.dot, r, theme::with_alpha(stop.dot, 0.96 * dot_t * alpha_scale));
+            let star_a = if is_active { 0.98 } else { 0.88 } * dot_t * alpha_scale;
+            let (outer_c, core_c) = if is_active {
+                let c = theme::with_alpha(stop.star_active, star_a);
+                let inner = theme::with_alpha(theme::lerp_color(stop.star_active, Color32::from_rgb(225, 76, 86), 0.50), star_a);
+                (c, inner)
+            } else {
+                let c = theme::with_alpha(stop.star, star_a);
+                let inner = theme::with_alpha(theme::lerp_color(stop.star, stop.word_active, 0.35), star_a);
+                (c, inner)
+            };
+            paint_star(painter, node.dot, r, outer_c, core_c);
         }
 
         if word_t > 0.001 {
@@ -592,12 +634,18 @@ fn paint_constellation_with_lyrics(
             if hold_bright > 0.0 && hold_bright < 1.0 {
                 animating = true;
             }
-            let word_color = theme::lerp_color(stop.word, stop.word_active, hold_bright);
-            let settle = vec2(0.0, 2.5 * (1.0 - word_t));
+            let (base_c, role_alpha) = match node.role {
+                WordRole::Anchor => (stop.word_prominent, 0.95f32),
+                WordRole::Supporting => (stop.word_muted, 0.90f32),
+                WordRole::Minor => (stop.word_muted, 0.82f32),
+            };
+            let word_color = theme::lerp_color(base_c, stop.word_active, hold_bright);
+            let final_alpha = (role_alpha + (0.98 - role_alpha) * hold_bright) * word_t * alpha_scale;
+            let settle = vec2(0.0, 2.0 * (1.0 - word_t));
             painter.galley_with_override_text_color(
                 node.label_rect.min + settle,
                 node.galley.clone(),
-                theme::with_alpha(word_color, 0.96 * word_t * alpha_scale),
+                theme::with_alpha(word_color, final_alpha),
             );
         }
     }
@@ -636,13 +684,53 @@ fn batch_opacity(fade_start: f64, fade_end: f64, t: f64) -> f32 {
     }
 }
 
+/// Renders a tiny restrained 4-point celestial star polygon without glow or oversized bloom.
+fn paint_star(painter: &egui::Painter, center: Pos2, radius: f32, outer_color: Color32, core_color: Color32) {
+    let waist = radius * 0.28;
+    let pts = [
+        pos2(center.x, center.y - radius),        // Top tip
+        pos2(center.x + waist, center.y - waist), // Top-Right waist
+        pos2(center.x + radius, center.y),        // Right tip
+        pos2(center.x + waist, center.y + waist), // Bottom-Right waist
+        pos2(center.x, center.y + radius),        // Bottom tip
+        pos2(center.x - waist, center.y + waist), // Bottom-Left waist
+        pos2(center.x - radius, center.y),        // Left tip
+        pos2(center.x - waist, center.y - waist), // Top-Left waist
+    ];
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, core_color);
+    for p in pts {
+        mesh.colored_vertex(p, outer_color);
+    }
+    for i in 0..8u32 {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % 8);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Subtle dark-red rectangular perimeter framing the visual lyric panel without bright neon glow.
+fn paint_stage_border(ui: &Ui, rect: Rect, palette: &Palette, stage2_alpha: f32) {
+    if stage2_alpha <= 0.01 || rect.width() < 80.0 || rect.height() < 60.0 {
+        return;
+    }
+    let frame = rect.shrink2(vec2(
+        (rect.width() * 0.022).clamp(10.0, 28.0),
+        (rect.height() * 0.022).clamp(8.0, 20.0),
+    ));
+    let border_c = palette.stops[0].border;
+    let cr = CornerRadius::same(4);
+    let painter = ui.painter();
+    painter.rect_stroke(frame, cr, Stroke::new(2.2, theme::with_alpha(border_c, 0.14 * stage2_alpha)), egui::StrokeKind::Inside);
+    painter.rect_stroke(frame, cr, Stroke::new(0.85, theme::with_alpha(border_c, 0.44 * stage2_alpha)), egui::StrokeKind::Inside);
+}
+
 fn paint_quiet_notice(ui: &Ui, rect: Rect, text: &str, palette: &Palette, alpha: f32) {
     if alpha <= 0.001 {
         return;
     }
     let font_px = (rect.width().min(rect.height()) * 0.020).clamp(14.0, 20.0);
     let font = theme::weighted(crate::preset::Weight::Medium, font_px);
-    let color = theme::with_alpha(palette.stops[0].word, alpha);
+    let color = theme::with_alpha(palette.stops[0].word_muted, alpha);
     let g = widgets::galley_wrapped(ui, text, font, color, rect.width() * 0.72, 2);
     ui.painter().galley_with_override_text_color(rect.center() - g.size() * 0.5, g, color);
 }
@@ -968,8 +1056,8 @@ fn extract_batches(lyrics: &Lyrics) -> Vec<BatchSpec> {
 
         let next_limit = next_batch_start.unwrap_or(f64::INFINITY);
         let min_show_until = (last_start + 0.14).max(last_end);
-        let ideal_hold_end = (last_end + 0.85).max(last_start + 0.55);
-        let ideal_fade = 0.65;
+        let ideal_hold_end = (last_end + 0.55).max(last_start + 0.42);
+        let ideal_fade = 0.62;
         let fade_end = if next_limit.is_finite() {
             (ideal_hold_end + ideal_fade).min(next_limit).max(first_start + 0.08)
         } else {
@@ -990,7 +1078,7 @@ fn extract_batches(lyrics: &Lyrics) -> Vec<BatchSpec> {
                     0.0
                 } else {
                     let avail = (next_start - start).max(0.08);
-                    (avail * 0.55).clamp(0.10, 0.34)
+                    (avail * 0.58).clamp(0.10, 0.32)
                 };
                 WordSpec {
                     text: text.clone(),
@@ -1059,39 +1147,152 @@ fn layout_word_galley(ui: &Ui, text: &str, font: &FontId) -> Arc<Galley> {
     }
 }
 
-fn batch_font_px(rect: Rect, words: &[WordSpec]) -> f32 {
-    let w = rect.width().max(200.0);
-    let h = rect.height().max(160.0);
-    let scale_dim = (w * 0.66).min(h * 1.12);
-    let n = words.len();
-    let total_chars: usize = words.iter().map(|s| s.text.chars().count()).sum();
+fn is_minor_connector(text: &str) -> bool {
+    let clean: String = text
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    if clean.is_empty() {
+        return true;
+    }
+    matches!(
+        clean.as_str(),
+        "a" | "an"
+            | "the"
+            | "and"
+            | "or"
+            | "but"
+            | "nor"
+            | "of"
+            | "to"
+            | "in"
+            | "on"
+            | "at"
+            | "by"
+            | "for"
+            | "from"
+            | "with"
+            | "as"
+            | "is"
+            | "am"
+            | "are"
+            | "was"
+            | "were"
+            | "be"
+            | "been"
+            | "so"
+            | "if"
+            | "it"
+            | "its"
+            | "my"
+            | "me"
+            | "we"
+            | "us"
+            | "our"
+            | "he"
+            | "she"
+            | "his"
+            | "her"
+            | "they"
+            | "them"
+            | "you"
+            | "your"
+            | "i"
+            | "i'm"
+            | "no"
+            | "not"
+            | "up"
+            | "out"
+            | "off"
+            | "oh"
+            | "ooh"
+            | "yeah"
+    )
+}
 
-    let tier_mult = if n <= 4 && total_chars <= 24 {
-        0.056
-    } else if n <= 6 && total_chars <= 38 {
-        0.049
-    } else if n <= 9 && total_chars <= 56 {
-        0.043
+fn assign_word_roles(words: &[WordSpec], seed: u64, batch_idx: usize) -> Vec<WordRole> {
+    let n = words.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        return vec![WordRole::Anchor];
+    }
+
+    let scores: Vec<(usize, i32)> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let core_len = w
+                .text
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .count() as i32;
+            let minor = is_minor_connector(&w.text);
+            let tie = ((seed ^ (batch_idx as u64).wrapping_mul(31) ^ (i as u64).wrapping_mul(17)) % 5) as i32;
+            let s = (if minor { -40 } else { 40 }) + core_len * 8 + tie;
+            (i, s)
+        })
+        .collect();
+
+    let mut ranked = scores.clone();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let target_anchors = if n >= 6 { 2 } else { 1 };
+    let mut anchor_indices: Vec<usize> = Vec::with_capacity(target_anchors);
+    for &(idx, _) in &ranked {
+        if anchor_indices.len() >= target_anchors {
+            break;
+        }
+        // Keep two anchors separated cleanly inside the cluster instead of adjacent giants.
+        if anchor_indices.iter().all(|&a| a.abs_diff(idx) >= 2) {
+            anchor_indices.push(idx);
+        }
+    }
+    if anchor_indices.is_empty() {
+        anchor_indices.push(ranked[0].0);
+    }
+
+    (0..n)
+        .map(|i| {
+            if anchor_indices.contains(&i) {
+                WordRole::Anchor
+            } else if n >= 3 && is_minor_connector(&words[i].text) {
+                WordRole::Minor
+            } else {
+                WordRole::Supporting
+            }
+        })
+        .collect()
+}
+
+fn hierarchy_font_sizes(rect: Rect, roles: &[WordRole]) -> Vec<f32> {
+    let w = rect.width().max(240.0);
+    let h = rect.height().max(180.0);
+    let scale = ((w * 0.65).min(h * 1.15) / 720.0).clamp(0.62, 1.12);
+    let n = roles.len();
+
+    let (anchor_base, sup_base, minor_base) = if n <= 5 {
+        (25.5f32, 17.0f32, 14.0f32)
+    } else if n <= 8 {
+        (24.0f32, 16.0f32, 13.4f32)
     } else {
-        0.039
+        (22.0f32, 14.8f32, 12.6f32)
     };
-    let max_px = if n <= 4 {
-        42.0
-    } else if n <= 7 {
-        38.0
-    } else if n <= 10 {
-        34.0
+
+    let (min_a, min_s, min_m) = if w >= 900.0 && h >= 580.0 {
+        (20.0f32, 14.0f32, 12.0f32)
     } else {
-        30.0
+        (15.5f32, 12.0f32, 11.2f32)
     };
-    let min_px = if w >= 900.0 && h >= 580.0 {
-        if n <= 10 { 28.0 } else { 24.0 }
-    } else if w >= 680.0 && h >= 360.0 {
-        if n <= 10 { 22.0 } else { 19.0 }
-    } else {
-        17.0
-    };
-    (scale_dim * tier_mult).clamp(min_px, max_px)
+
+    roles
+        .iter()
+        .map(|r| match r {
+            WordRole::Anchor => (anchor_base * scale).clamp(min_a, 29.0),
+            WordRole::Supporting => (sup_base * scale).clamp(min_s, 19.5),
+            WordRole::Minor => (minor_base * scale).clamp(min_m, 15.5),
+        })
+        .collect()
 }
 
 fn build_batches(ui: &Ui, rect: Rect, seed: u64, specs: &[BatchSpec]) -> Vec<Batch> {
@@ -1103,35 +1304,45 @@ fn build_batches(ui: &Ui, rect: Rect, seed: u64, specs: &[BatchSpec]) -> Vec<Bat
 }
 
 fn build_single_batch(ui: &Ui, rect: Rect, seed: u64, batch_idx: usize, bspec: &BatchSpec) -> Batch {
-    let mut font_px = batch_font_px(rect, &bspec.words);
+    let roles = assign_word_roles(&bspec.words, seed, batch_idx);
+    let base_sizes = hierarchy_font_sizes(rect, &roles);
     let rtl = bspec.words.iter().any(|w| crate::bidi::rtl_base(&w.text));
+    let mut scale_mul = 1.0f32;
     let mut galleys = Vec::new();
     let mut placements = Vec::new();
 
-    // Try ideal responsive font scale first; step down slightly only if compact windows force overlap.
     for attempt in 0..3 {
-        let font = theme::lyric_font("", crate::preset::Weight::Medium, font_px);
-        galleys = bspec
-            .words
-            .iter()
-            .map(|w| layout_word_galley(ui, &w.text, &font))
-            .collect();
+        let mut step_sizes = Vec::with_capacity(bspec.words.len());
+        galleys.clear();
+        for (i, w) in bspec.words.iter().enumerate() {
+            let weight = match roles[i] {
+                WordRole::Anchor => crate::preset::Weight::Medium,
+                WordRole::Supporting | WordRole::Minor => crate::preset::Weight::Regular,
+            };
+            let px = (base_sizes[i] * scale_mul).max(11.0);
+            step_sizes.push(px);
+            let font = theme::lyric_font("", weight, px);
+            galleys.push(layout_word_galley(ui, &w.text, &font));
+        }
         let sizes: Vec<Vec2> = galleys.iter().map(|g| g.size()).collect();
-        let (placed, has_overlap) = compose_batch(rect, seed, batch_idx, &sizes, font_px, rtl);
+        let avg_px = step_sizes.iter().sum::<f32>() / step_sizes.len().max(1) as f32;
+        let (placed, has_overlap) = compose_batch(rect, seed, batch_idx, &sizes, avg_px, rtl);
         placements = placed;
         if !has_overlap || attempt == 2 {
             break;
         }
-        font_px = (font_px * 0.88).max(16.0);
+        scale_mul *= 0.91;
     }
 
     let nodes = bspec
         .words
         .iter()
+        .zip(roles)
         .zip(galleys)
         .zip(placements)
-        .map(|((w, galley), (dot, label_rect))| Node {
+        .map(|(((w, role), galley), (dot, label_rect))| Node {
             galley,
+            role,
             dot,
             label_rect,
             start: w.start,
@@ -1146,7 +1357,7 @@ fn build_single_batch(ui: &Ui, rect: Rect, seed: u64, batch_idx: usize, bspec: &
         first_start: bspec.first_start,
         fade_start: bspec.fade_start,
         fade_end: bspec.fade_end,
-        palette_phase: (batch_idx as f32 * 0.65) % 3.0,
+        palette_phase: (batch_idx as f32 * 0.55) % 3.0,
     }
 }
 
@@ -1173,34 +1384,48 @@ impl Rng {
 
 #[derive(Clone, Copy)]
 enum Pattern {
-    GentleArc,
-    DiagonalFlow,
-    CrescentSweep,
-    OpenRing,
-    CassiopeiaZigzag,
-    OrganicSCurve,
+    CompactChain,    // Template A: 2..5 words irregular celestial chain
+    GentleArc,       // Template B: 3..7 words shallow arc
+    LoosePolygon,    // Template C: 4..8 words open non-crossing constellation polygon
+    FlowingDiagonal, // Template D: 4..9 words compact tilted path
+    OrganicCompact,  // Template E: 7..10 words compact organic S/wave cluster
+    ExtendedPhrase,  // Template F: 10..15 words compact multi-segment formation
 }
 
-const PATTERNS: [Pattern; 6] = [
-    Pattern::GentleArc,
-    Pattern::DiagonalFlow,
-    Pattern::CrescentSweep,
-    Pattern::OpenRing,
-    Pattern::CassiopeiaZigzag,
-    Pattern::OrganicSCurve,
-];
+fn candidate_patterns(n: usize) -> &'static [Pattern] {
+    match n {
+        0..=4 => &[
+            Pattern::CompactChain,
+            Pattern::GentleArc,
+            Pattern::LoosePolygon,
+            Pattern::FlowingDiagonal,
+        ],
+        5..=7 => &[
+            Pattern::GentleArc,
+            Pattern::LoosePolygon,
+            Pattern::FlowingDiagonal,
+            Pattern::CompactChain,
+        ],
+        8..=10 => &[
+            Pattern::OrganicCompact,
+            Pattern::LoosePolygon,
+            Pattern::FlowingDiagonal,
+            Pattern::GentleArc,
+        ],
+        _ => &[Pattern::ExtendedPhrase, Pattern::OrganicCompact],
+    }
+}
 
-fn compose_batch(rect: Rect, seed: u64, batch_idx: usize, word_sizes: &[Vec2], font_px: f32, rtl: bool) -> (Vec<(Pos2, Rect)>, bool) {
+fn compose_batch(rect: Rect, seed: u64, batch_idx: usize, word_sizes: &[Vec2], avg_font_px: f32, rtl: bool) -> (Vec<(Pos2, Rect)>, bool) {
     let n = word_sizes.len();
     if n == 0 {
         return (Vec::new(), false);
     }
 
-    let pad_x = (rect.width() * 0.08).clamp(28.0, 120.0).min(rect.width() * 0.22);
-    let pad_y = (rect.height() * 0.11).clamp(26.0, 96.0).min(rect.height() * 0.24);
-    let canvas = rect.shrink2(vec2(pad_x, pad_y));
-    let safe_labels = rect.shrink2(vec2((pad_x * 0.45).max(14.0), (pad_y * 0.45).max(12.0)));
-    let label_gap = (font_px * 0.34).clamp(9.0, 14.0);
+    let pad_x = (rect.width() * 0.08).clamp(24.0, 96.0).min(rect.width() * 0.20);
+    let pad_y = (rect.height() * 0.11).clamp(22.0, 84.0).min(rect.height() * 0.22);
+    let safe_labels = rect.shrink2(vec2(pad_x, pad_y));
+    let label_gap = (avg_font_px * 0.30).clamp(5.0, 8.5);
 
     let batch_seed = seed
         ^ (batch_idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -1209,18 +1434,18 @@ fn compose_batch(rect: Rect, seed: u64, batch_idx: usize, word_sizes: &[Vec2], f
     if n == 1 {
         let mut rng = Rng(batch_seed);
         let p = pos2(
-            canvas.center().x + canvas.width() * rng.range(-0.10, 0.10),
-            canvas.center().y + canvas.height() * rng.range(-0.08, 0.08),
+            rect.center().x + rect.width() * rng.range(-0.04, 0.04),
+            rect.center().y + rect.height() * rng.range(-0.03, 0.03),
         );
         let lr = place_label_fit(p, word_sizes[0], label_gap, &safe_labels, None, None, &[]);
         return (vec![(p, lr)], !safe_labels.contains_rect(lr));
     }
 
-    // Weight normalized progression along curve by word widths so long words never crowd neighbors.
+    // Weight normalized progression along curve by word widths so adjacent labels keep clean space.
     let mut param_t = vec![0.0f32; n];
     let mut accum = 0.0f32;
     for i in 1..n {
-        let w = (word_sizes[i - 1].x * 0.5 + word_sizes[i].x * 0.5 + 34.0).max(52.0);
+        let w = (word_sizes[i - 1].x * 0.45 + word_sizes[i].x * 0.45 + 16.0).max(28.0);
         accum += w;
         param_t[i] = accum;
     }
@@ -1230,46 +1455,67 @@ fn compose_batch(rect: Rect, seed: u64, batch_idx: usize, word_sizes: &[Vec2], f
         }
     }
 
-    let max_label_w = word_sizes.iter().map(|s| s.x).fold(0.0f32, f32::max);
-    let max_label_h = word_sizes.iter().map(|s| s.y).fold(0.0f32, f32::max);
-    let dot_bounds = safe_labels.shrink2(vec2(
-        (max_label_w * 0.48 + 10.0).min(canvas.width() * 0.32),
-        (max_label_h + label_gap + 6.0).min(canvas.height() * 0.25),
-    ));
-    let dot_bounds = if dot_bounds.width() > 40.0 && dot_bounds.height() > 40.0 {
-        dot_bounds
-    } else {
-        canvas
+    // Target compact centered footprints inside the generous black canvas:
+    // default phrases use ~25-45% width & ~12-30% height; longer clauses expand modestly to ~55-64%.
+    let (base_wf, base_hf, max_wf, max_hf) = match n {
+        2..=3 => (0.24f32, 0.14f32, 0.36f32, 0.22f32),
+        4..=5 => (0.33, 0.18, 0.46, 0.27),
+        6..=8 => (0.42, 0.23, 0.56, 0.32),
+        9..=10 => (0.48, 0.26, 0.62, 0.35),
+        _ => (0.55, 0.29, 0.65, 0.38),
     };
 
-    // Scale formation span gracefully with batch word count so short phrases stay cohesive.
-    let (frac_w, frac_h) = match n {
-        2..=3 => (0.42, 0.34),
-        4..=5 => (0.62, 0.52),
-        6..=8 => (0.76, 0.66),
-        _ => (0.86, 0.78),
-    };
+    // Respect real label extents when very compact windows or long German/compound words need breathing room.
+    let total_label_w: f32 = word_sizes.iter().map(|s| s.x).sum();
+    let min_span_w = (total_label_w * 0.52 + n as f32 * 8.0).min(safe_labels.width() * max_wf);
+    let patterns = candidate_patterns(n);
+    let start_pat = (batch_idx + (batch_seed as usize)) % patterns.len();
 
-    let start_pat = ((batch_idx * 5 + (batch_seed as usize)) % PATTERNS.len()) % PATTERNS.len();
     let mut best_score = f32::INFINITY;
     let mut best_result: Vec<(Pos2, Rect)> = Vec::new();
     let mut best_has_overlap = true;
 
-    for attempt in 0..PATTERNS.len() {
-        let pat = PATTERNS[(start_pat + attempt) % PATTERNS.len()];
-        let mut rng = Rng(batch_seed.wrapping_add((attempt as u64) * 0xBF58_476D_1CE4_E5B9));
-        let mut dots = generate_pattern_dots(pat, &param_t, dot_bounds, frac_w, frac_h, rtl, &mut rng);
-        relax_dot_spacing(&mut dots, dot_bounds, font_px * 1.45);
-        let mut labels = assign_batch_labels(&dots, word_sizes, label_gap, &safe_labels);
-        relax_label_positions(&mut dots, &mut labels, word_sizes, dot_bounds, &safe_labels, label_gap);
+    for expand_step in 0..3 {
+        let expand = match expand_step {
+            0 => 1.0f32,
+            1 => 1.18,
+            _ => 1.35,
+        };
+        let wf = (base_wf * expand).max(min_span_w / rect.width().max(1.0)).min(max_wf);
+        let hf = (base_hf * (1.0 + (expand - 1.0) * 0.65)).min(max_hf);
+        let span_w = (rect.width() * wf).min(safe_labels.width() * 0.92).max(110.0);
+        let span_h = (rect.height() * hf).min(safe_labels.height() * 0.88).max(58.0);
+        let cluster_bounds = Rect::from_center_size(
+            rect.center(),
+            vec2(
+                (span_w * 1.18).min(safe_labels.width() * 0.94),
+                (span_h * 1.32).min(safe_labels.height() * 0.90),
+            ),
+        );
 
-        let (score, has_overlap) = score_batch_composition(&dots, &labels, &safe_labels);
-        if score < best_score {
-            best_score = score;
-            best_result = dots.into_iter().zip(labels).collect();
-            best_has_overlap = has_overlap;
+        for attempt in 0..patterns.len() {
+            let pat = patterns[(start_pat + attempt) % patterns.len()];
+            let mut rng = Rng(
+                batch_seed
+                    .wrapping_add((attempt as u64) * 0xBF58_476D_1CE4_E5B9)
+                    .wrapping_add((expand_step as u64) * 0x94D0_49BB_1331_11EB),
+            );
+            let mut dots = generate_pattern_dots(pat, &param_t, rect.center(), span_w, span_h, cluster_bounds, rtl, &mut rng);
+            relax_dot_spacing(&mut dots, cluster_bounds, avg_font_px * 1.45);
+            let mut labels = assign_batch_labels(&dots, word_sizes, label_gap, &safe_labels);
+            relax_label_positions(&mut dots, &mut labels, word_sizes, cluster_bounds, &safe_labels, label_gap);
+
+            let (score, has_overlap) = score_batch_composition(&dots, &labels, &safe_labels);
+            if score < best_score {
+                best_score = score;
+                best_result = dots.into_iter().zip(labels).collect();
+                best_has_overlap = has_overlap;
+            }
+            if !has_overlap && score < 50.0 {
+                return (best_result, false);
+            }
         }
-        if !has_overlap && score < 50.0 {
+        if !best_has_overlap {
             break;
         }
     }
@@ -1277,97 +1523,95 @@ fn compose_batch(rect: Rect, seed: u64, batch_idx: usize, word_sizes: &[Vec2], f
     (best_result, best_has_overlap)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn generate_pattern_dots(
     pat: Pattern,
     param_t: &[f32],
+    canvas_center: Pos2,
+    span_w: f32,
+    span_h: f32,
     bounds: Rect,
-    frac_w: f32,
-    frac_h: f32,
     rtl: bool,
     rng: &mut Rng,
 ) -> Vec<Pos2> {
     let n = param_t.len();
-    let span_w = bounds.width() * frac_w;
-    let span_h = bounds.height() * frac_h;
-    let shift_x = (bounds.width() - span_w) * rng.range(-0.32, 0.32);
-    let shift_y = (bounds.height() - span_h) * rng.range(-0.32, 0.32);
-    let center = bounds.center() + vec2(shift_x, shift_y);
+    // Stay gently anchored near center so vast black space surrounds the compact constellation.
+    let shift_x = span_w * rng.range(-0.10, 0.10);
+    let shift_y = span_h * rng.range(-0.12, 0.12);
+    let center = canvas_center + vec2(shift_x, shift_y);
     let flip_x = if rtl { -1.0 } else { 1.0 };
     let flip_y = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
     let ring_dir = if rng.f32() < 0.5 { -1.0 } else { 1.0 };
-    let tilt = rng.range(-0.22, 0.22);
+    let tilt = rng.range(-0.18, 0.18);
     let (st, ct) = tilt.sin_cos();
 
     let mut raw: Vec<Vec2> = Vec::with_capacity(n);
     match pat {
+        Pattern::CompactChain => {
+            let amp = (span_h * rng.range(0.20, 0.36)).max(16.0);
+            for (i, &u) in param_t.iter().enumerate() {
+                let x = (u - 0.5) * span_w * flip_x + rng.range(-span_w * 0.03, span_w * 0.03);
+                let step_dir = if i % 2 == 0 { -1.0 } else { 1.0 } * flip_y;
+                let y = step_dir * amp * rng.range(0.55, 1.05);
+                raw.push(vec2(x * ct - y * st, x * st + y * ct));
+            }
+        }
         Pattern::GentleArc => {
-            let bow = span_h * rng.range(0.32, 0.55) * flip_y;
+            let bow = span_h * rng.range(0.36, 0.56) * flip_y;
             for &u in param_t {
                 let x = (u - 0.5) * span_w * flip_x;
-                let y = -bow * (std::f32::consts::PI * u).sin() + bow * 0.35;
+                let y = -bow * (std::f32::consts::PI * u).sin() + bow * 0.36;
                 let wob = rng.range(-span_h * 0.04, span_h * 0.04);
                 raw.push(vec2(x * ct - (y + wob) * st, x * st + (y + wob) * ct));
             }
         }
-        Pattern::DiagonalFlow => {
+        Pattern::FlowingDiagonal => {
             let wave = span_h * rng.range(0.18, 0.28);
             for &u in param_t {
                 let x = (u - 0.5) * span_w * flip_x;
-                let y = (u - 0.5) * span_h * 0.68 * flip_y + wave * (std::f32::consts::TAU * u).sin() * flip_y;
+                let y = (u - 0.5) * span_h * 0.72 * flip_y + wave * (std::f32::consts::TAU * u).sin() * flip_y;
                 raw.push(vec2(x, y));
             }
         }
-        Pattern::CrescentSweep => {
-            let p0 = vec2(-0.5 * span_w * flip_x, -0.25 * span_h * flip_y);
-            let p1 = vec2(rng.range(-0.08, 0.12) * span_w * flip_x, 0.58 * span_h * flip_y);
-            let p2 = vec2(0.5 * span_w * flip_x, -0.30 * span_h * flip_y);
-            for &u in param_t {
-                let v = 1.0 - u;
-                let pt = p0 * (v * v) + p1 * (2.0 * v * u) + p2 * (u * u);
-                let wob = vec2(0.0, rng.range(-span_h * 0.035, span_h * 0.035));
-                let r = pt + wob;
-                raw.push(vec2(r.x * ct - r.y * st, r.x * st + r.y * ct));
-            }
-        }
-        Pattern::OpenRing => {
-            // Pair start angle with sweep sign so the arc always advances in reading direction without vertical drops.
+        Pattern::LoosePolygon => {
+            // Pair start angle with sweep sign so the irregular celestial polygon reads naturally without crossings.
             let a0 = if rtl {
-                std::f32::consts::PI * rng.range(0.08, 0.30) * ring_dir
+                std::f32::consts::PI * rng.range(0.08, 0.28) * ring_dir
             } else if ring_dir > 0.0 {
                 std::f32::consts::PI * rng.range(1.10, 1.32)
             } else {
                 std::f32::consts::PI * rng.range(0.68, 0.90)
             };
-            let sweep = rng.range(2.6, 3.5) * ring_dir;
-            let rx = span_w * 0.44;
-            let ry = span_h * 0.44;
+            let sweep = rng.range(2.5, 3.6) * ring_dir;
+            let rx = span_w * 0.46;
+            let ry = span_h * 0.46;
             for &u in param_t {
                 let a = a0 + sweep * u;
-                let rad_jit = 1.0 + rng.range(-0.07, 0.07);
+                let rad_jit = rng.range(0.84, 1.12);
                 raw.push(vec2(a.cos() * rx * rad_jit, a.sin() * ry * rad_jit));
             }
         }
-        Pattern::CassiopeiaZigzag => {
-            let amp = (span_h * rng.range(0.18, 0.30)).max(24.0);
-            for (i, &u) in param_t.iter().enumerate() {
-                let x = (u - 0.5) * span_w * flip_x;
-                let sign = if i % 2 == 0 { -1.0 } else { 1.0 } * flip_y;
-                let y = sign * amp * rng.range(0.75, 1.15);
-                raw.push(vec2(x * ct - y * st, x * st + y * ct));
-            }
-        }
-        Pattern::OrganicSCurve => {
-            let amp = span_h * rng.range(0.28, 0.42);
-            let drift = span_h * 0.25 * flip_y;
+        Pattern::OrganicCompact => {
+            let amp = span_h * rng.range(0.28, 0.44);
+            let drift = span_h * 0.26 * flip_y;
             for &u in param_t {
                 let x = (u - 0.5) * span_w * flip_x;
                 let y = drift * (u - 0.5) + amp * (std::f32::consts::PI * 1.45 * u).sin() * flip_y;
                 raw.push(vec2(x * ct - y * st, x * st + y * ct));
             }
         }
+        Pattern::ExtendedPhrase => {
+            // Compact double-arc ribbon for 10..15 word phrases without spanning the entire viewport.
+            let amp = span_h * rng.range(0.32, 0.46);
+            for &u in param_t {
+                let x = (u - 0.5) * span_w * flip_x;
+                let y = amp * (std::f32::consts::PI * 1.85 * u).sin() * flip_y
+                    + rng.range(-span_h * 0.04, span_h * 0.04);
+                raw.push(vec2(x * ct - y * st, x * st + y * ct));
+            }
+        }
     }
 
-    // Re-center generated offsets and clamp cleanly within dot bounds.
     let (mut min_p, mut max_p) = (raw[0], raw[0]);
     for &p in &raw {
         min_p = min_p.min(p);
@@ -1657,18 +1901,32 @@ fn segment_intersects_rect(a: Pos2, b: Pos2, rect: Rect) -> bool {
 
 // ------------------------------------------------------------------ album-derived color math
 
+/// Derives a palette stop anchored in the reference warm gold / dark amber / deep crimson aesthetic,
+/// allowing album artwork to nudge temperature subtly without ever shifting to cyan, purple, or neon.
 fn derive_stop(base: Color32) -> ColorStop {
     let (h, s, _) = rgb_to_hsl(base);
-    let is_neutral = s < 0.10;
-    let s_dot = if is_neutral { s.min(0.08) } else { s.clamp(0.40, 0.72) };
-    let s_line = if is_neutral { s.min(0.08) } else { s.clamp(0.28, 0.56) };
-    let s_word = if is_neutral { s.min(0.06) } else { s.clamp(0.14, 0.36) };
+    // Project album hue onto a restrained warm temperature offset (-5° amber .. +6° champagne gold).
+    let rad = h.to_radians();
+    let warmth = rad.cos(); // +1 near red/amber (0°), -1 near cyan (180°)
+    let sat_influence = s.clamp(0.0, 0.75);
+    let gold_hue = 39.5 - warmth * 4.2 * sat_influence; // strictly inside [35.3°, 43.7°]
+    let sat_nudge = warmth * 0.045 * sat_influence;
 
+    let shift = |target: Color32| {
+        let (_, ts, _) = rgb_to_hsl(target);
+        let ty = relative_luminance(target);
+        color_with_luminance(gold_hue, (ts + sat_nudge).clamp(0.18, 0.56), ty)
+    };
+
+    let border_hue = (354.5 + warmth * 2.5 * sat_influence).rem_euclid(360.0);
     ColorStop {
-        dot: color_with_luminance(h, s_dot, 0.072),
-        line: color_with_luminance(h, s_line, 0.25),
-        word: color_with_luminance(h, s_word, 0.49),
-        word_active: color_with_luminance(h, (s_word * 0.80).min(0.30), 0.76),
+        star: shift(REF_STAR_GOLD),
+        star_active: REF_STAR_ACTIVE,
+        line: shift(REF_LINE_AMBER),
+        word_muted: shift(REF_GOLD_MUTED),
+        word_prominent: shift(REF_GOLD_PROMINENT),
+        word_active: shift(REF_GOLD_ACTIVE),
+        border: color_with_luminance(border_hue, 0.78, relative_luminance(REF_BORDER_CRIMSON)),
     }
 }
 
@@ -1744,9 +2002,10 @@ mod tests {
     use crate::lyrics::{Line, Lyrics, Part, Provider, Sync};
 
     #[test]
-    fn derived_colors_always_keep_dots_darker_than_lines_and_visible_on_black() {
+    fn derived_colors_preserve_warm_gold_identity_dark_amber_lines_and_crimson_active_star() {
         let samples = [
-            Color32::from_rgb(35, 90, 230),   // blue
+            Color32::from_rgb(35, 90, 230),   // bright blue
+            Color32::from_rgb(0, 200, 255),   // cyan (Shape of You style)
             Color32::from_rgb(150, 50, 220),  // purple
             Color32::from_rgb(220, 40, 55),   // red
             Color32::from_rgb(35, 185, 85),   // green
@@ -1756,16 +2015,23 @@ mod tests {
         ];
         for c in samples {
             let stop = derive_stop(c);
-            let yd = relative_luminance(stop.dot);
-            let yl = relative_luminance(stop.line);
-            let yw = relative_luminance(stop.word);
-            let ya = relative_luminance(stop.word_active);
-            assert!((0.035..=0.085).contains(&yd), "dot out of range for {c:?}: {yd}");
-            assert!(yl > yd * 2.5, "line must be much lighter than dot for {c:?}: dot={yd}, line={yl}");
-            assert!(yw > yl, "word must be higher luminance than line: line={yl}, word={yw}");
-            assert!(ya > yw, "active word must be brighter than rest word");
-            // Line should not collapse to pure white.
-            assert!(yl < 0.45, "line too close to white for {c:?}: {yl}");
+            let (h_gold, _, _) = rgb_to_hsl(stop.word_prominent);
+            assert!(
+                (30.0..=48.0).contains(&h_gold),
+                "cover {c:?} shifted constellation away from warm gold: hue={h_gold}"
+            );
+            assert_eq!(stop.star_active, REF_STAR_ACTIVE);
+
+            let y_line = relative_luminance(stop.line);
+            let y_muted = relative_luminance(stop.word_muted);
+            let y_star = relative_luminance(stop.star);
+            let y_prom = relative_luminance(stop.word_prominent);
+            let y_act = relative_luminance(stop.word_active);
+
+            assert!(y_line < y_muted, "line must remain darker than muted words for {c:?}");
+            assert!(y_line < y_star, "line must remain darker than warm gold stars for {c:?}");
+            assert!(y_muted < y_prom && y_prom < y_act, "golden word hierarchy broken for {c:?}");
+            assert!(y_line < 0.14, "line luminance too bright for subtle dark amber: {y_line}");
         }
     }
 
@@ -1857,7 +2123,7 @@ mod tests {
     }
 
     #[test]
-    fn composed_batches_are_deterministic_non_overlapping_and_crossing_free() {
+    fn composed_batches_are_compact_centered_deterministic_and_crossing_free() {
         let phrases = [
             vec!["I've", "been", "tryna", "call"],
             vec!["The", "club", "isn't", "the", "best", "place", "to", "find", "a", "lover"],
@@ -1872,26 +2138,60 @@ mod tests {
                 .iter()
                 .map(|w| WordSpec { text: (*w).to_owned(), start: 0.0, end: 0.5, next_start: 0.5, line_dur: 0.2 })
                 .collect();
-            let font_px = batch_font_px(screen, &dummy_specs);
+            let roles = assign_word_roles(&dummy_specs, 42, bi);
+            let fonts = hierarchy_font_sizes(screen, &roles);
+            let avg_px = fonts.iter().sum::<f32>() / fonts.len() as f32;
             let sizes: Vec<Vec2> = words
                 .iter()
-                .map(|w| vec2(w.chars().count() as f32 * font_px * 0.52, font_px * 1.15))
+                .zip(&fonts)
+                .map(|(w, &px)| vec2(w.chars().count() as f32 * px * 0.54, px * 1.15))
                 .collect();
 
-            let (p1, ov1) = compose_batch(screen, 42, bi, &sizes, font_px, false);
-            let (p2, ov2) = compose_batch(screen, 42, bi, &sizes, font_px, false);
+            let (p1, ov1) = compose_batch(screen, 42, bi, &sizes, avg_px, false);
+            let (p2, ov2) = compose_batch(screen, 42, bi, &sizes, avg_px, false);
             assert_eq!(p1, p2, "batch {bi} layout must be deterministic");
             assert!(!ov1 && !ov2, "batch {bi} unexpectedly overlapped");
 
+            let mut min_x = f32::INFINITY;
+            let mut max_x = f32::NEG_INFINITY;
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
             let dots: Vec<Pos2> = p1.iter().map(|(d, _)| *d).collect();
             for i in 0..p1.len() {
-                assert!(screen.contains(p1[i].0), "batch {bi} dot {i} out of bounds");
+                min_x = min_x.min(p1[i].1.left());
+                max_x = max_x.max(p1[i].1.right());
+                min_y = min_y.min(p1[i].1.top());
+                max_y = max_y.max(p1[i].1.bottom());
+                assert!(screen.contains(p1[i].0), "batch {bi} star {i} out of bounds");
                 assert!(screen.contains_rect(p1[i].1), "batch {bi} label {i} out of bounds");
                 for j in (i + 1)..p1.len() {
-                    assert!(p1[i].0.distance(p1[j].0) > 22.0, "batch {bi} dots {i} & {j} too close");
+                    assert!(p1[i].0.distance(p1[j].0) > 16.0, "batch {bi} stars {i} & {j} too close");
                     assert!(!p1[i].1.intersects(p1[j].1), "batch {bi} labels {i} & {j} overlapped");
                 }
             }
+            // Verify compact centered footprint leaving generous black negative space.
+            let cluster_w = max_x - min_x;
+            let cluster_h = max_y - min_y;
+            let cluster_center_x = 0.5 * (min_x + max_x);
+            let cluster_center_y = 0.5 * (min_y + max_y);
+            assert!(
+                cluster_w <= screen.width() * 0.68,
+                "batch {bi} too wide ({cluster_w} / {})",
+                screen.width()
+            );
+            assert!(
+                cluster_h <= screen.height() * 0.50,
+                "batch {bi} too tall ({cluster_h} / {})",
+                screen.height()
+            );
+            assert!(
+                (cluster_center_x - screen.center().x).abs() <= screen.width() * 0.16,
+                "batch {bi} shifted off center horizontally"
+            );
+            assert!(
+                (cluster_center_y - screen.center().y).abs() <= screen.height() * 0.16,
+                "batch {bi} shifted off center vertically"
+            );
             for i in 1..dots.len() {
                 for j in (i + 2)..dots.len() {
                     assert!(!segments_intersect(dots[i - 1], dots[i], dots[j - 1], dots[j]), "batch {bi} segments crossed");
@@ -1901,7 +2201,7 @@ mod tests {
     }
 
     #[test]
-    fn responsive_font_sizing_targets_desktop_range_and_scales_by_phrase_length() {
+    fn word_hierarchy_sizes_match_reference_tiers_and_scale_responsively() {
         let desktop = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 724.0));
         let make_specs = |words: &[&str]| -> Vec<WordSpec> {
             words
@@ -1909,18 +2209,27 @@ mod tests {
                 .map(|w| WordSpec { text: (*w).to_owned(), start: 0.0, end: 0.5, next_start: 0.5, line_dur: 0.2 })
                 .collect()
         };
-        let short_px = batch_font_px(desktop, &make_specs(&["Wait", "for", "me", "now"]));
-        let mid_px = batch_font_px(desktop, &make_specs(&["So", "the", "bar", "is", "where", "I", "go"]));
-        let long_px = batch_font_px(desktop, &make_specs(&["The", "club", "isn't", "the", "best", "place", "to", "find", "a", "lover"]));
+        let words = make_specs(&["The", "club", "isn't", "the", "best", "place", "to", "find"]);
+        let roles = assign_word_roles(&words, 7, 1);
+        assert_eq!(assign_word_roles(&words, 7, 1), roles, "word roles must be deterministic");
 
-        assert!((28.0..=42.0).contains(&short_px), "short desktop size out of 28..42: {short_px}");
-        assert!((28.0..=42.0).contains(&mid_px), "mid desktop size out of 28..42: {mid_px}");
-        assert!((28.0..=42.0).contains(&long_px), "long desktop size out of 28..42: {long_px}");
-        assert!(short_px >= mid_px && mid_px >= long_px);
+        let anchor_count = roles.iter().filter(|&&r| r == WordRole::Anchor).count();
+        assert_eq!(anchor_count, 2, "medium-long phrase should have 2 anchor words");
+        assert_eq!(roles[0], WordRole::Minor); // "The"
+        assert_eq!(roles[6], WordRole::Minor); // "to"
+
+        let sizes = hierarchy_font_sizes(desktop, &roles);
+        for (&role, &px) in roles.iter().zip(&sizes) {
+            match role {
+                WordRole::Anchor => assert!((20.0..=30.0).contains(&px), "anchor out of 20..30: {px}"),
+                WordRole::Supporting => assert!((14.0..=20.0).contains(&px), "supporting out of 14..20: {px}"),
+                WordRole::Minor => assert!((12.0..=16.0).contains(&px), "minor out of 12..16: {px}"),
+            }
+        }
 
         let small = Rect::from_min_size(Pos2::ZERO, vec2(680.0, 440.0));
-        let small_px = batch_font_px(small, &make_specs(&["The", "club", "isn't", "the", "best", "place", "to", "find"]));
-        assert!(small_px < long_px && small_px >= 16.0);
+        let small_sizes = hierarchy_font_sizes(small, &roles);
+        assert!(small_sizes[0] <= sizes[0] && small_sizes[0] >= 11.0);
     }
 
     #[test]
