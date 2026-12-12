@@ -104,15 +104,19 @@ pub enum Req {
     /// `ask`: which ask it is, given back with the answer (`Resp::Radio`, `RadioFailed`).
     Radio { seed: String, song_of: Option<Track>, smart: bool, mix: Option<String>, ask: u64 },
     /// A song's first page of comments (now playing's Comments panel).
+    #[allow(dead_code)]
     Comments { video_id: String },
     /// Related songs, playlists, and artists for a song (now playing's Related panel).
+    #[allow(dead_code)]
     Related { video_id: String, generation: u64, epoch: u64 },
     /// The next page of a comments list (more comments, a comment's replies, another
     /// sort), from its `next` continuation token.
+    #[allow(dead_code)]
     CommentsPage { token: String },
     /// A comment call as the account: `comment/create_comment`, `comment/create_comment_reply`
     /// or `comment/perform_comment_action` (like, unlike). `tag` comes back as the
     /// `CommentsPage` token.
+    #[allow(dead_code)]
     CommentAction { endpoint: String, body: serde_json::Value, tag: String },
     /// Fetch an album/playlist and play it from the start.
     PlayCollection { target: Target },
@@ -127,6 +131,7 @@ pub enum Req {
     /// A song's music video, for Now playing's Song/Video switch.
     MusicVideo(Track),
     /// The animated cover standing in for a song's cover, if it has one.
+    #[allow(dead_code)]
     Canvas(Track),
     /// Resolve and download a track ahead of time so skipping to it is instant.
     Prefetch { video_id: String, song_of: Option<Track> },

@@ -20,15 +20,11 @@ player-loading-related = Загрузка похожих…
 player-no-related = Нет похожих треков для этой песни
 player-related-load-failed = Не удалось загрузить похожую музыку
 player-no-lyrics = Для этого трека нет текста
-player-video-lyrics = Текст синхронизирован с аудио. Переключитесь на «Трек».
 player-loading-lyrics = Загрузка текста…
-player-resume-autoscroll = Возобновить автопрокрутку
 player-lyrics-unsynced = Этот текст не синхронизирован
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = Копировать строку
 player-copy-lyrics = Копировать текст
-player-lyric-line-copied = Строка скопирована
-player-lyrics-copied = Текст скопирован
 player-sync-syllable = Синхронизация по слогам
 player-sync-word = Синхронизация по словам
 player-sync-line = Синхронизация по строкам

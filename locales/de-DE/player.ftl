@@ -20,15 +20,11 @@ player-loading-related = Ähnliche Titel werden geladen…
 player-no-related = Keine ähnlichen Titel für diesen Titel
 player-related-load-failed = Ähnliche Musik konnte nicht geladen werden
 player-no-lyrics = Kein Liedtext für diesen Titel
-player-video-lyrics = Der Liedtext ist auf den Titel abgestimmt. Wechsle zu „Titel“.
 player-loading-lyrics = Liedtext wird geladen…
-player-resume-autoscroll = Automatisch weiterscrollen
 player-lyrics-unsynced = Dieser Liedtext ist nicht synchronisiert
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = Zeile kopieren
 player-copy-lyrics = Liedtext kopieren
-player-lyric-line-copied = Zeile kopiert
-player-lyrics-copied = Liedtext kopiert
 player-sync-syllable = Silbensynchron
 player-sync-word = Wortsynchron
 player-sync-line = Zeilensynchron

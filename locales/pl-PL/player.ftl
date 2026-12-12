@@ -20,15 +20,11 @@ player-loading-related = Wczytywanie powiązanych…
 player-no-related = Brak powiązanych dla tego utworu
 player-related-load-failed = Nie udało się wczytać powiązanej muzyki
 player-no-lyrics = Brak tekstu tego utworu
-player-video-lyrics = Tekst jest zsynchronizowany z wersją audio. Przełącz na Utwór.
 player-loading-lyrics = Wczytywanie tekstu…
-player-resume-autoscroll = Wznów przewijanie automatyczne
 player-lyrics-unsynced = Ten tekst nie jest zsynchronizowany
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = Kopiuj wiersz
 player-copy-lyrics = Kopiuj tekst
-player-lyric-line-copied = Skopiowano wiersz
-player-lyrics-copied = Skopiowano tekst
 player-sync-syllable = Synchronizacja sylabami
 player-sync-word = Synchronizacja słowami
 player-sync-line = Synchronizacja wierszami

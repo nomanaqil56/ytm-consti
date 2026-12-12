@@ -20,15 +20,11 @@ player-loading-related = جارٍ تحميل المحتوى ذي الصلة…
 player-no-related = لا يوجد محتوى ذو صلة لهذه الأغنية
 player-related-load-failed = تعذّر تحميل الموسيقى ذات الصلة
 player-no-lyrics = لا تتوفّر كلمات لهذه الأغنية
-player-video-lyrics = الكلمات متزامنة مع الأغنية: بدّل إلى «أغنية»
 player-loading-lyrics = جارٍ تحميل الكلمات…
-player-resume-autoscroll = استئناف التمرير التلقائي
 player-lyrics-unsynced = هذه الكلمات غير متزامنة
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = نسخ السطر
 player-copy-lyrics = نسخ الكلمات
-player-lyric-line-copied = تم نسخ السطر
-player-lyrics-copied = تم نسخ الكلمات
 player-sync-syllable = متزامنة بالمقاطع
 player-sync-word = متزامنة بالكلمات
 player-sync-line = متزامنة بالأسطر

@@ -525,6 +525,7 @@ impl Player {
     }
 
     /// It can't play: the picture stays.
+    #[allow(dead_code)]
     pub fn failed(&self) -> bool {
         self.shared.failed.load(Ordering::Relaxed)
     }
@@ -803,8 +804,11 @@ fn scaled_image(yuv: &openh264::decoder::DecodedYUV, step: usize, colors: Colors
 pub struct Loop {
     shared: Arc<Shared>,
     /// Seconds of the clip shown, all laps together.
+    #[allow(dead_code)]
     clock: f64,
+    #[allow(dead_code)]
     last: Option<f64>,
+    #[allow(dead_code)]
     started: bool,
 }
 
@@ -826,6 +830,7 @@ impl Loop {
     }
 
     /// The frame to show at `now` (s), if a newer one is due. Paused, the clip holds.
+    #[allow(dead_code)]
     pub fn take_due(&mut self, now: f64, playing: bool) -> Option<Frame> {
         let dt = self.last.map_or(0.0, |l| (now - l).clamp(0.0, 0.1));
         self.last = Some(now);
@@ -846,6 +851,7 @@ impl Loop {
         due
     }
 
+    #[allow(dead_code)]
     pub fn failed(&self) -> bool {
         self.shared.failed.load(Ordering::Relaxed)
     }

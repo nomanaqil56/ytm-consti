@@ -20,15 +20,11 @@ player-loading-related = Завантаження схожих…
 player-no-related = Немає схожих для цього треку
 player-related-load-failed = Не вдалося завантажити схожу музику
 player-no-lyrics = Для цього треку немає тексту
-player-video-lyrics = Текст синхронізовано з аудіо. Перемкніться на «Трек».
 player-loading-lyrics = Завантаження тексту…
-player-resume-autoscroll = Відновити автопрокручування
 player-lyrics-unsynced = Цей текст не синхронізовано
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = Копіювати рядок
 player-copy-lyrics = Копіювати текст
-player-lyric-line-copied = Рядок скопійовано
-player-lyrics-copied = Текст скопійовано
 player-sync-syllable = Синхронізація за складами
 player-sync-word = Синхронізація за словами
 player-sync-line = Синхронізація за рядками

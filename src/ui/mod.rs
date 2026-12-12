@@ -11,7 +11,9 @@ mod autoscroll;
 mod bar_swipe;
 mod collections;
 mod colorpick;
+#[allow(dead_code)]
 mod comments;
+#[allow(dead_code)]
 mod related;
 mod dev;
 mod dialogs;
@@ -290,6 +292,7 @@ pub enum Action {
     ToggleVideo,
     /// The Song/Video switch on a song: its music video in its place (`true`), or the
     /// song again.
+    #[allow(dead_code)]
     SongVideo(bool),
     Like(Track, bool),
     /// The heart of what's playing, in the player bar, the mini player and Now playing's menu.
@@ -973,6 +976,7 @@ pub struct App {
     lyric_clock: lyric_prefs::Clock,
     constellation: nowplaying_constellation::State,
     /// Rotation of a "record" cover (radians); advances only while playing.
+    #[allow(dead_code)]
     record_angle: f64,
 
     // account / misc
@@ -2800,19 +2804,19 @@ impl eframe::App for App {
         }
         let under_bar = if self.fullscreen { 0.0 } else { self.bar_height() };
         pages::settings_sheet(self, &ctx, screen.with_max_y(screen.bottom() - under_bar));
-        if !self.fullscreen || !self.np_open {
-            self.constellation.reset();
-        }
         if np > 0.001 {
             theme::set_mode(&ctx, false);
             nowplaying::overlay(self, &ctx, now);
-        } else if self.cover_clip.is_some() || self.video.is_some() {
-            // Now playing's closed, and its own cleanup only runs while it's drawn.
-            self.drop_cover_clip(now);
-            self.video = None;
-            self.video_frame = None;
-            self.glow = None;
-            self.restore_art();
+        } else {
+            self.constellation.reset();
+            if self.cover_clip.is_some() || self.video.is_some() {
+                // Now playing's closed, and its own cleanup only runs while it's drawn.
+                self.drop_cover_clip(now);
+                self.video = None;
+                self.video_frame = None;
+                self.glow = None;
+                self.restore_art();
+            }
         }
         theme::set_mode(&ctx, bar_light);
         self.draw_dialog(&ctx);

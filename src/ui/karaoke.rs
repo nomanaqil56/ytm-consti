@@ -1304,10 +1304,12 @@ pub struct Out {
     /// Something is moving: keep drawing frames.
     pub animating: bool,
     /// The reader scrolled away; a "resume" control can bring the view back.
+    #[allow(dead_code)]
     pub user_scrolling: bool,
     /// The line being sung's block height, for a one-line mini viewport.
     pub active_h: f32,
     /// Something was copied from a line's right-click menu.
+    #[allow(dead_code)]
     pub copied: Option<Copied>,
 }
 
@@ -1358,6 +1360,7 @@ impl View {
 
     /// CSS `text-shadow: 0 0 <blur>` for a laid-out text at `at`: the same Gaussian the
     /// lyric glow uses (σ = blur / 2), as a white mask to tint when painting.
+    #[allow(dead_code)]
     pub fn text_glow(&mut self, ctx: &egui::Context, g: Arc<Galley>, at: Pos2, blur: f32) -> Option<(TextureId, Rect, Rect)> {
         let atlas = ctx.fonts(|fv| fv.font_image_size());
         let ppp = ctx.pixels_per_point();

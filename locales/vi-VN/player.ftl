@@ -20,15 +20,11 @@ player-loading-related = Đang tải nội dung liên quan…
 player-no-related = Không có nội dung liên quan cho bài hát này
 player-related-load-failed = Không thể tải nhạc liên quan
 player-no-lyrics = Không có lời cho bài hát này
-player-video-lyrics = Lời bài hát được tính giờ cho bài hát: chuyển sang Bài hát
 player-loading-lyrics = Đang tải lời bài hát…
-player-resume-autoscroll = Tiếp tục cuộn tự động
 player-lyrics-unsynced = Những lời bài hát này chưa được đồng bộ hóa
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = Sao chép dòng
 player-copy-lyrics = Sao chép lời bài hát
-player-lyric-line-copied = Đã sao chép dòng
-player-lyrics-copied = Đã sao chép lời bài hát
 player-sync-syllable = Âm tiết được đồng bộ hóa
 player-sync-word = Đã đồng bộ hóa từ
 player-sync-line = Đã đồng bộ hóa dòng

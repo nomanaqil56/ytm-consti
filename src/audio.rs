@@ -268,6 +268,7 @@ impl AudioStatus {
     }
 
     /// The visualizer's bars, 0..1 each, low to high.
+    #[allow(dead_code)]
     pub fn spectrum(&self) -> [f32; spectrum::BARS] {
         std::array::from_fn(|i| f32::from_bits(self.spectrum[i].load(Ordering::Relaxed)))
     }

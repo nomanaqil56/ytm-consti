@@ -20,15 +20,11 @@ player-loading-related = 正在加载相关推荐…
 player-no-related = 此歌曲没有相关推荐
 player-related-load-failed = 无法加载相关音乐
 player-no-lyrics = 这首歌没有歌词
-player-video-lyrics = 歌词与歌曲同步：切换到歌曲
 player-loading-lyrics = 正在加载歌词...
-player-resume-autoscroll = 恢复自动滚动
 player-lyrics-unsynced = 这些歌词未同步
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = 复制此行
 player-copy-lyrics = 复制歌词
-player-lyric-line-copied = 已复制此行
-player-lyrics-copied = 已复制歌词
 player-sync-syllable = 音节已同步
 player-sync-word = 字词已同步
 player-sync-line = 线路已同步

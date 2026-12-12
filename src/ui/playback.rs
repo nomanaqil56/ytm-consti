@@ -47,6 +47,7 @@ fn as_song_version(play_songs: bool, setting: bool, choice: Option<bool>, music_
 /// Whether Now playing shows the Song/Video switch: a music video keeps its own; a song
 /// gets one while its music video plays or is known, or when this play chose a side;
 /// songs-only leaves a song without one unless that happened.
+#[allow(dead_code)]
 pub(super) fn shows_video_switch(songs_only: bool, choice: Option<bool>, has_video: bool, playing_as: bool, song_video_found: bool, jam: bool) -> bool {
     if jam {
         return false;
@@ -558,6 +559,7 @@ impl App {
 
     /// What the Song/Video switch shows picked: on a song, whether its music video plays
     /// in its place; on a video, this play's Video choice (or the setting).
+    #[allow(dead_code)]
     pub(super) fn video_picked(&self) -> bool {
         match self.current() {
             Some(t) if !t.has_video() => self.playing_as().is_some(),

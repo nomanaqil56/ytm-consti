@@ -112,6 +112,7 @@ fn process_small(small: &image::RgbImage) -> Art {
 /// tint and blur), sampled nearest-neighbour so it stays cheap. The clip is stretched
 /// to the square sleeve as it plays (`Image::paint_at` with no uv), so the colours are
 /// read stretched the same way, not centre-cropped.
+#[allow(dead_code)]
 pub fn from_cover_frame(frame: &egui::ColorImage) -> Option<Art> {
     let ([w, h], n) = (frame.size, SIZE as usize);
     if w == 0 || h == 0 {

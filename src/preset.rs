@@ -122,6 +122,7 @@ pub struct Background {
 
 impl Background {
     /// Now playing's cover fills the screen behind it.
+    #[allow(dead_code)]
     pub fn fullbleed(&self, fullscreen: bool) -> bool {
         self.mode == BgMode::CoverFullbleed || (fullscreen && self.fullscreen_fullbleed.is_some())
     }
@@ -726,6 +727,7 @@ impl Default for LyricStyle {
 
 impl LyricStyle {
     /// The size of unsynced lyrics: a little under the synced ones.
+    #[allow(dead_code)]
     pub fn plain_size(&self) -> f32 {
         self.font_rem.first().map_or(3.0, |s| s[1]) * self.rem * 0.66
     }
@@ -862,6 +864,7 @@ pub struct CoverFullscreen {
 
 impl CoverStyle {
     /// The layout, with what full screen changes.
+    #[allow(dead_code)]
     pub fn layout_in(&self, fullscreen: bool) -> Layout {
         self.fullscreen.filter(|_| fullscreen).and_then(|f| f.layout).unwrap_or(self.layout)
     }
@@ -1002,11 +1005,13 @@ pub struct NowPlayingStyle {
 }
 
 impl NowPlayingStyle {
+    #[allow(dead_code)]
     pub fn shows_title(&self, fullscreen: bool) -> bool {
         self.fullscreen_show_title.filter(|_| fullscreen).unwrap_or(self.show_title)
     }
 
     /// The song's card in the corner, in place of the title under the cover.
+    #[allow(dead_code)]
     pub fn shows_info_card(&self, fullscreen: bool) -> bool {
         self.info_card && (fullscreen || !self.info_card_fullscreen_only)
     }

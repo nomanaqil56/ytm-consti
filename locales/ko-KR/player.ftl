@@ -20,15 +20,11 @@ player-loading-related = 관련 항목 불러오는 중…
 player-no-related = 이 곡과 관련된 항목이 없습니다
 player-related-load-failed = 관련 음악을 불러올 수 없습니다
 player-no-lyrics = 이 노래에는 가사가 없습니다.
-player-video-lyrics = 가사가 노래에 맞춰져 있음: 노래로 전환
 player-loading-lyrics = 가사 불러오는 중…
-player-resume-autoscroll = 자동 스크롤 재개
 player-lyrics-unsynced = 이 가사는 동기화되지 않습니다
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = 줄 복사
 player-copy-lyrics = 가사 복사
-player-lyric-line-copied = 줄이 복사되었습니다
-player-lyrics-copied = 가사가 복사되었습니다
 player-sync-syllable = 음절 동기화됨
 player-sync-word = 워드 동기화됨
 player-sync-line = 라인 동기화됨

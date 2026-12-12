@@ -1,4 +1,4 @@
-//! Fullscreen Now Playing constellation experience:
+//! Now Playing constellation experience (standard Now Playing window & fullscreen):
 //! Stage 1: pure `#000000` cinematic album artwork + song title introduction (~3 s + fade-out).
 //! Stage 2: pure `#000000` word-by-word synchronized constellation lyrics using album-derived
 //! dark star dots, lighter animated connecting lines, and restrained readable lyric labels.
@@ -135,7 +135,7 @@ impl State {
     }
 }
 
-/// Renders the complete fullscreen Now Playing experience on pure `#000000`:
+/// Renders the Now Playing constellation experience on pure `#000000` inside `rect`:
 /// Stage 1 centered album artwork & title intro, followed by Stage 2 constellation sync lyrics.
 pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, now: f64) {
     let Some(track) = app.current().cloned() else { return };
@@ -167,6 +167,8 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, now: f64) {
     update_palette(app, &track.id, now);
     let palette_animating = advance_palette(&mut app.constellation, now);
 
+    let (top_inset, stage_rect) = stage_bounds(rect, app.fullscreen);
+
     // Preload the cover image at the Stage 1 size so it displays crisply during the intro.
     let (art_side, title_px) = intro_dimensions(rect);
     let cover_px = (art_side * ctx.pixels_per_point()).round() as u32;
@@ -174,7 +176,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, now: f64) {
 
     let stage1_alpha = intro_alpha(intro_elapsed);
     if stage1_alpha > 0.001 {
-        paint_intro(ui, rect, &track, art_side, title_px, stage1_alpha);
+        paint_intro(ui, rect, top_inset, &track, art_side, title_px, stage1_alpha);
     }
 
     if intro_elapsed < INTRO_TOTAL_SECS {
@@ -184,16 +186,27 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, now: f64) {
         if stage2_alpha < 1.0 {
             pace::repaint_after(&ctx, Duration::from_millis(16));
         }
-        paint_constellation(app, ui, rect, &track, now, stage2_alpha);
+        paint_constellation(app, ui, stage_rect, &track, now, stage2_alpha);
     }
 
     if palette_animating {
         pace::repaint_after(&ctx, Duration::from_millis(16));
     }
 
-    // Minimal top-edge hover controls only when the pointer moves to the top strip;
-    // invisible at rest so the #000000 sky remains undisturbed.
-    top_hover_controls(app, ui, rect, &track, now);
+    // Minimal top-edge hover controls only when in fullscreen (where the persistent titlebar is hidden).
+    if app.fullscreen {
+        top_hover_controls(app, ui, rect, &track, now);
+    }
+}
+
+fn stage_bounds(rect: Rect, fullscreen: bool) -> (f32, Rect) {
+    let top_inset = if fullscreen {
+        0.0
+    } else {
+        (super::titlebar::HEIGHT * 0.78).min((rect.height() * 0.14).max(0.0))
+    };
+    let min_y = (rect.top() + top_inset).min((rect.bottom() - 40.0).max(rect.top()));
+    (top_inset, rect.with_min_y(min_y))
 }
 
 fn intro_alpha(elapsed: f64) -> f32 {
@@ -227,14 +240,14 @@ fn intro_dimensions(rect: Rect) -> (f32, f32) {
     (art_side, title_px)
 }
 
-fn paint_intro(ui: &mut Ui, rect: Rect, track: &crate::model::Track, art_side: f32, title_px: f32, alpha: f32) {
+fn paint_intro(ui: &mut Ui, rect: Rect, top_inset: f32, track: &crate::model::Track, art_side: f32, title_px: f32, alpha: f32) {
     let max_title_w = (art_side * 1.55).min(rect.width() * 0.84).max(160.0);
     let font = theme::weighted(crate::preset::Weight::Semibold, title_px);
     let title_color = theme::with_alpha(Color32::from_rgb(244, 244, 246), alpha);
     let mut title_galley = widgets::galley_wrapped(ui, &track.title, font, Color32::WHITE, max_title_w, 3);
     let gap = (art_side * 0.065).clamp(14.0, 26.0);
     let total_h = art_side + gap + title_galley.size().y;
-    let group_top = rect.center().y - total_h * 0.5;
+    let group_top = (rect.center().y - total_h * 0.5).max(rect.top() + top_inset + 6.0);
     let art_rect = Rect::from_center_size(pos2(rect.center().x, group_top + art_side * 0.5), Vec2::splat(art_side));
 
     paint_intro_cover(ui, art_rect, &track.thumbs, alpha);
@@ -1423,5 +1436,22 @@ mod tests {
                 assert!(!lr.intersects(*olr), "labels {i} and {j} overlapped: {lr:?} vs {olr:?}");
             }
         }
+    }
+
+    #[test]
+    fn standard_window_stage_bounds_leave_top_chrome_headroom() {
+        let content = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 724.0));
+        let (win_inset, win_stage) = stage_bounds(content, false);
+        assert!(win_inset >= 40.0);
+        assert_eq!(win_stage.top(), win_inset);
+        assert_eq!(win_stage.bottom(), content.bottom());
+
+        let (fs_inset, fs_stage) = stage_bounds(content, true);
+        assert_eq!(fs_inset, 0.0);
+        assert_eq!(fs_stage, content);
+
+        let tiny = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 20.0));
+        let (_, tiny_stage) = stage_bounds(tiny, false);
+        assert!(tiny_stage.top() >= tiny.top() && tiny_stage.height() >= 0.0);
     }
 }

@@ -20,15 +20,11 @@ player-loading-related = טוען תוכן קשור…
 player-no-related = אין תוכן קשור לשיר הזה
 player-related-load-failed = לא ניתן לטעון מוזיקה קשורה
 player-no-lyrics = אין מילים לשיר הזה
-player-video-lyrics = המילים מסונכרנות לשיר: יש לעבור ל"שיר"
 player-loading-lyrics = טוען מילים…
-player-resume-autoscroll = המשך גלילה אוטומטית
 player-lyrics-unsynced = המילים האלה אינן מסונכרנות
 # A lyric line's right-click menu, and the notices after.
 player-copy-lyric-line = העתקת שורה
 player-copy-lyrics = העתקת מילים
-player-lyric-line-copied = השורה הועתקה
-player-lyrics-copied = המילים הועתקו
 player-sync-syllable = מסונכרן לפי הברה
 player-sync-word = מסונכרן לפי מילה
 player-sync-line = מסונכרן לפי שורה

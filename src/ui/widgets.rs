@@ -78,6 +78,7 @@ fn rtl_fit(ui: &Ui, text: &str, font: &egui::FontId, width: f32) -> String {
 }
 
 /// A line of text at `pos` whose end, when it's cut short at `width`, fades over `fade` points.
+#[allow(dead_code)]
 pub fn faded_text_at(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: Color32, width: f32, fade: f32) -> Rect {
     let g = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let rect = Rect::from_min_size(pos, vec2(g.size().x.min(width), g.size().y));
@@ -879,6 +880,7 @@ pub fn paint_when_ready(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect) {
 }
 
 /// [`paint_cover_px`] with its own corners.
+#[allow(dead_code)]
 pub fn paint_cover_corners(ui: &Ui, rect: Rect, thumbs: &[Thumb], corners: CornerRadius, px: u32) {
     let px = fetch_px(px);
     ui.painter().rect_filled(rect, corners, theme::glass(0.07));
@@ -1605,11 +1607,13 @@ pub fn soft_shadow(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32) {
 }
 
 /// [`soft_shadow`] exactly where `rect` is, for a caller that already moved it by the theme's own offset.
+#[allow(dead_code)]
 pub fn soft_shadow_placed(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32) {
     shadow_dropped(ui, rect, radius, blur, alpha, 0);
 }
 
 /// A soft round shadow for a disc of any size, fading out over `blur` past its edge.
+#[allow(dead_code)]
 pub fn disc_shadow(ui: &Ui, center: Pos2, r: f32, blur: f32, alpha: f32) {
     const RINGS: usize = 8;
     const STEPS: usize = 120;
