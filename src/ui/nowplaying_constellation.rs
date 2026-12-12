@@ -30,11 +30,11 @@ const FALLBACK_BASE: [Color32; 3] = [
 
 /// Derived color set for one stop of the constellation: dark dot, lighter line, restrained word.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct ColorStop {
-    pub dot: Color32,
-    pub line: Color32,
-    pub word: Color32,
-    pub word_active: Color32,
+struct ColorStop {
+    dot: Color32,
+    line: Color32,
+    word: Color32,
+    word_active: Color32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -852,7 +852,7 @@ fn extract_line_words(line: &Line, next_line_start_ms: Option<i32>) -> Vec<(Stri
         .collect()
 }
 
-pub(crate) fn extract_words(lyrics: &Lyrics) -> Vec<WordSpec> {
+fn extract_words(lyrics: &Lyrics) -> Vec<WordSpec> {
     if lyrics.sync == Sync::None {
         return Vec::new();
     }
@@ -959,7 +959,7 @@ impl Rng {
     }
 }
 
-pub(crate) fn place_constellation(rect: Rect, seed: u64, specs: &[WordSpec], word_sizes: &[Vec2]) -> Vec<(Pos2, Rect)> {
+fn place_constellation(rect: Rect, seed: u64, specs: &[WordSpec], word_sizes: &[Vec2]) -> Vec<(Pos2, Rect)> {
     let margin_x = (rect.width() * 0.065).clamp(24.0, 120.0).min(rect.width() * 0.25);
     let margin_y = (rect.height() * 0.10).clamp(28.0, 110.0).min(rect.height() * 0.25);
     let canvas = rect.shrink2(vec2(margin_x, margin_y));
@@ -1221,7 +1221,7 @@ fn segment_intersects_rect(a: Pos2, b: Pos2, rect: Rect) -> bool {
 
 // ------------------------------------------------------------------ album-derived color math
 
-pub(crate) fn derive_stop(base: Color32) -> ColorStop {
+fn derive_stop(base: Color32) -> ColorStop {
     let (h, s, _) = rgb_to_hsl(base);
     let is_neutral = s < 0.10;
     let s_dot = if is_neutral { s.min(0.08) } else { s.clamp(0.42, 0.76) };
@@ -1236,7 +1236,7 @@ pub(crate) fn derive_stop(base: Color32) -> ColorStop {
     }
 }
 
-pub(crate) fn relative_luminance(c: Color32) -> f32 {
+fn relative_luminance(c: Color32) -> f32 {
     let lin = |v: u8| {
         let s = v as f32 / 255.0;
         if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
