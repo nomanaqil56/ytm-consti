@@ -27,6 +27,7 @@ mod mini;
 mod notes;
 mod presence;
 mod nowplaying;
+mod nowplaying_constellation;
 mod offline_playlists;
 mod pace;
 mod pages;
@@ -970,6 +971,7 @@ pub struct App {
     lyric_prefs: lyric_prefs::Prefs,
     lyric_view: karaoke::View,
     lyric_clock: lyric_prefs::Clock,
+    constellation: nowplaying_constellation::State,
     /// Rotation of a "record" cover (radians); advances only while playing.
     record_angle: f64,
 
@@ -1536,6 +1538,7 @@ impl App {
             },
             lyric_view: Default::default(),
             lyric_clock: Default::default(),
+            constellation: Default::default(),
             record_angle: 0.0,
             logged_in,
             signing_in: Default::default(),
@@ -2797,6 +2800,9 @@ impl eframe::App for App {
         }
         let under_bar = if self.fullscreen { 0.0 } else { self.bar_height() };
         pages::settings_sheet(self, &ctx, screen.with_max_y(screen.bottom() - under_bar));
+        if !self.fullscreen || !self.np_open {
+            self.constellation.reset();
+        }
         if np > 0.001 {
             theme::set_mode(&ctx, false);
             nowplaying::overlay(self, &ctx, now);

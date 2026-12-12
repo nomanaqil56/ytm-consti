@@ -29,6 +29,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
     let t = theme::anim_bool_timed(ctx, "np-open", app.np_open && app.current().is_some(), app.look().app.np_open_secs).min(1.0);
     if t <= 0.001 {
         // Closed: nothing to decode for. It picks up from the music's place when opened.
+        app.constellation.reset();
         app.drop_cover_clip(now);
         if app.video.take().is_some() {
             app.video_frame = None;
@@ -66,17 +67,12 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
             // Swallow input so the page underneath doesn't react.
             let sheet_id = ui.allocate_rect(shown, Sense::click_and_drag()).id;
             if let Some(video) = &video_only {
+                app.constellation.reset();
                 video_fullscreen(app, ui, rect, video, now);
                 return;
             }
-            // It covers the window's top too: that still moves the window.
-            let top = Rect::from_min_size(rect.min, vec2(rect.width(), super::titlebar::HEIGHT));
-            if !app.fullscreen {
-                super::titlebar::drag_area(ui, top, "now-playing");
-            } else {
-                // Full screen has no title bar, but its top works like one: a double-click
-                // leaves full screen, and dragging leaves it and moves the window.
-                // Clicks only: sensing drags, it would take one started on the buttons over it.
+            if app.fullscreen {
+                let top = Rect::from_min_size(rect.min, vec2(rect.width(), super::titlebar::HEIGHT));
                 let strip = ui.interact(top, egui::Id::unique("np-full-top"), Sense::CLICK);
                 if strip.double_clicked() {
                     app.set_fullscreen(ctx, false);
@@ -84,7 +80,16 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
                     app.set_fullscreen(ctx, false);
                     ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
+                super::nowplaying_constellation::show(app, ui, rect, now);
+                if t >= 1.0 {
+                    super::bar_swipe::swipe(app, ctx, rect, "now-playing", Some(sheet_id));
+                }
+                return;
             }
+            app.constellation.reset();
+            // It covers the window's top too: that still moves the window.
+            let top = Rect::from_min_size(rect.min, vec2(rect.width(), super::titlebar::HEIGHT));
+            super::titlebar::drag_area(ui, top, "now-playing");
             let [pad_x, pad_y] = look.now_playing.fullscreen_padding.filter(|_| app.fullscreen).unwrap_or([32.0, 20.0]);
             let area = rect.shrink2(vec2(pad_x, pad_y));
             let behind = behind_panel(app, ui.ctx(), area, now);
@@ -2411,7 +2416,7 @@ fn sync_label(k: SyncKind) -> &'static str {
 /// lyrics showing, the source picker, translation and romanization toggles, and this
 /// song's timing offset among them, so the header stays clean until you want them. A
 /// round button, or one that fits the window buttons' notch (`compact`). Whether it's open.
-fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics: bool, compact: bool) -> bool {
+pub(super) fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics: bool, compact: bool) -> bool {
     let size = if compact { super::titlebar::NOTCH_BUTTON } else { vec2(34.0, 34.0) };
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let resp = named(resp, crate::tr!("ui-options")).on_hover_cursor(egui::CursorIcon::PointingHand);

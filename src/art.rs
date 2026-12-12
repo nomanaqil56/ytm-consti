@@ -45,6 +45,9 @@ pub struct Art {
     pub accent: Color32,
     /// How bright the cover is overall, 0..1.
     pub brightness: f32,
+    /// Up to three representative colours extracted from the unblurred sleeve for the
+    /// fullscreen constellation palette.
+    pub palette: [Color32; 3],
 }
 
 /// A picture as a playlist cover: its middle square (covers are square, and the sleeve
@@ -100,8 +103,9 @@ fn process_rgb(img: &image::RgbImage) -> Art {
 /// The accent, tint and blur of a cover already SIZE×SIZE.
 fn process_small(small: &image::RgbImage) -> Art {
     let look = analyse(small);
+    let palette = extract_palette(small);
     let px: Vec<[f32; 3]> = small.pixels().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
-    backdrop(px, &look)
+    backdrop(px, &look, palette)
 }
 
 /// A frame of an animated cover as the cover art, as a still cover's would be (accent,
@@ -121,7 +125,7 @@ pub fn from_cover_frame(frame: &egui::ColorImage) -> Option<Art> {
 }
 
 /// The backdrop from SIZE×SIZE pixels (0–255): tinted toward the accent, then blurred.
-fn backdrop(mut px: Vec<[f32; 3]>, look: &Look) -> Art {
+fn backdrop(mut px: Vec<[f32; 3]>, look: &Look, palette: [Color32; 3]) -> Art {
     let brightness = px.iter().map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0).sum::<f32>() / px.len().max(1) as f32;
 
     // Kawarp's tint pass: pull near-black regions toward the accent so dark covers
@@ -149,7 +153,7 @@ fn backdrop(mut px: Vec<[f32; 3]>, look: &Look) -> Art {
         px = box_blur(&px, SIZE as usize, 6);
     }
     let rgba = px.iter().flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255]).collect();
-    Art { rgba, accent: readable(look.accent), brightness }
+    Art { rgba, accent: readable(look.accent), brightness, palette }
 }
 
 /// `passes` more of the art's blur (a theme's `blurPasses` over the usual).
@@ -183,7 +187,7 @@ pub fn from_frame(frame: &egui::ColorImage) -> Option<Art> {
         px = box_blur(&px, n, 4);
     }
     let rgba = px.iter().flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255]).collect();
-    Some(Art { rgba, accent: Color32::WHITE, brightness })
+    Some(Art { rgba, accent: Color32::WHITE, brightness, palette: [Color32::from_gray(165); 3] })
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -368,7 +372,132 @@ pub fn idle() -> Art {
             rgba.extend_from_slice(&[r as u8, g as u8, b as u8, 255]);
         }
     }
-    Art { rgba, accent: crate::theme::RED, brightness: 0.0 }
+    Art {
+        rgba,
+        accent: crate::theme::RED,
+        brightness: 0.0,
+        palette: [
+            Color32::from_rgb(138, 152, 178),
+            Color32::from_rgb(122, 138, 166),
+            Color32::from_rgb(154, 162, 184),
+        ],
+    }
+}
+
+/// Extracts up to three representative colours from an unblurred, untinted sleeve for the
+/// fullscreen constellation palette, keeping greyscale covers greyscale and avoiding pure
+/// black noise.
+fn extract_palette(img: &image::RgbImage) -> [Color32; 3] {
+    const BINS: usize = 24;
+    let mut bins = [[0.0f32; 4]; BINS]; // [r_sum, g_sum, b_sum, weight_sum]
+    let (mut neutral_sum, mut neutral_w) = ([0.0f32; 3], 0.0f32);
+    let (mut total_color_w, mut px_n) = (0.0f32, 0.0f32);
+
+    for p in img.pixels() {
+        let rgb = [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0];
+        let max = rgb[0].max(rgb[1]).max(rgb[2]);
+        let min = rgb[0].min(rgb[1]).min(rgb[2]);
+        let delta = max - min;
+        px_n += 1.0;
+
+        if max < 0.05 {
+            continue;
+        }
+        let sat = delta / max;
+        if delta > 0.05 && sat > 0.12 {
+            // Favour visible saturation while still allowing rich dark sleeves to register.
+            let w = smoothstep(0.06, 0.24, max) * (0.20 + 0.80 * sat * sat) * (1.0 - (max - 0.65).abs() * 0.35).max(0.3);
+            let d = delta;
+            let h = if max == rgb[0] {
+                ((rgb[1] - rgb[2]) / d).rem_euclid(6.0)
+            } else if max == rgb[1] {
+                (rgb[2] - rgb[0]) / d + 2.0
+            } else {
+                (rgb[0] - rgb[1]) / d + 4.0
+            };
+            let idx = ((h / 6.0 * BINS as f32) as usize).min(BINS - 1);
+            for c in 0..3 {
+                bins[idx][c] += rgb[c] * w;
+            }
+            bins[idx][3] += w;
+            total_color_w += w;
+        } else {
+            let w = smoothstep(0.06, 0.25, max);
+            for c in 0..3 {
+                neutral_sum[c] += rgb[c] * w;
+            }
+            neutral_w += w;
+        }
+    }
+
+    let neutral = if neutral_w > 0.0 {
+        Color32::from_rgb(
+            (neutral_sum[0] / neutral_w * 255.0).round() as u8,
+            (neutral_sum[1] / neutral_w * 255.0).round() as u8,
+            (neutral_sum[2] / neutral_w * 255.0).round() as u8,
+        )
+    } else {
+        Color32::from_rgb(148, 154, 166)
+    };
+
+    // Greyscale or near-achromatic cover: stay monochrome/subtle rather than inventing a hue.
+    if px_n <= 0.0 || total_color_w < (px_n * 0.018).max(0.5) {
+        return [neutral, neutral, neutral];
+    }
+
+    let window = |i: usize| -> [f32; 4] {
+        let mut g = [0.0f32; 4];
+        for d in [BINS - 1, 0, 1] {
+            let b = bins[(i + d) % BINS];
+            for c in 0..4 {
+                g[c] += b[c];
+            }
+        }
+        g
+    };
+    let bin_dist = |a: usize, b: usize| -> usize {
+        let diff = a.abs_diff(b);
+        diff.min(BINS - diff)
+    };
+    let to_color = |w: [f32; 4]| -> Color32 {
+        let d = w[3].max(1e-6);
+        Color32::from_rgb(
+            (w[0] / d * 255.0).clamp(0.0, 255.0).round() as u8,
+            (w[1] / d * 255.0).clamp(0.0, 255.0).round() as u8,
+            (w[2] / d * 255.0).clamp(0.0, 255.0).round() as u8,
+        )
+    };
+
+    let mut ranked: Vec<(usize, [f32; 4])> = (0..BINS)
+        .filter(|&i| bins[i][3] > 0.0)
+        .map(|i| (i, window(i)))
+        .filter(|&(i, g)| bins[i][3] * 3.2 >= g[3])
+        .collect();
+    ranked.sort_by(|a, b| b.1[3].total_cmp(&a.1[3]));
+
+    let Some(&(i0, g0)) = ranked.first() else {
+        return [neutral, neutral, neutral];
+    };
+    let c0 = to_color(g0);
+    let min_w1 = g0[3] * 0.12;
+    let p1 = ranked.iter().find(|&&(i, g)| bin_dist(i, i0) >= 3 && g[3] >= min_w1).copied();
+    let p2 = p1.and_then(|(i1, _)| {
+        let min_w2 = g0[3] * 0.08;
+        ranked
+            .iter()
+            .find(|&&(i, g)| bin_dist(i, i0) >= 3 && bin_dist(i, i1) >= 3 && g[3] >= min_w2)
+            .copied()
+    });
+
+    match (p1, p2) {
+        (Some((_, g1)), Some((_, g2))) => [c0, to_color(g1), to_color(g2)],
+        (Some((_, g1)), None) => {
+            let c1 = to_color(g1);
+            let mid = crate::theme::lerp_color(c0, c1, 0.5);
+            [c0, c1, mid]
+        }
+        (None, _) => [c0, c0, c0],
+    }
 }
 
 /// Below this, a background behind white text is left as the theme has it.
@@ -703,5 +832,20 @@ mod tests {
         // …and the darkening grows with it: barely over the knee, hardly any.
         assert!(readable_dim(READABLE_KNEE + 0.01) > 0.98);
         assert!(readable_dim(1.0) < 0.41);
+    }
+
+    #[test]
+    fn palette_extracts_distinct_hues_and_keeps_greyscale_neutral() {
+        let dual = image::RgbImage::from_fn(64, 64, |x, _| image::Rgb(if x < 40 { [40, 80, 210] } else { [220, 160, 40] }));
+        let p = extract_palette(&dual);
+        assert!(p[0].b() > p[0].r() + 60, "primary should be blue: {p:?}");
+        assert!(p[1].r() > p[1].b() + 60, "secondary should be gold: {p:?}");
+
+        let grey = image::RgbImage::from_fn(64, 64, |x, _| image::Rgb(if x < 32 { [28, 28, 28] } else { [210, 210, 210] }));
+        let gp = extract_palette(&grey);
+        for c in gp {
+            assert_eq!(c.r(), c.g(), "greyscale palette should stay neutral: {gp:?}");
+            assert_eq!(c.g(), c.b(), "greyscale palette should stay neutral: {gp:?}");
+        }
     }
 }
