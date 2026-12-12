@@ -451,8 +451,8 @@ fn paint_constellation_with_lyrics(
     let active_idx = nodes.iter().rposition(|n| n.start <= t);
     let palette = app.constellation.current_palette;
     let stroke_w = (min_dim * 0.0011).clamp(0.85, 1.35);
-    let base_dot_r = (min_dim * 0.0020).clamp(1.7, 2.3);
-    let active_dot_r = (base_dot_r + 0.55).min(3.1);
+    let base_dot_r = (min_dim * 0.0025).clamp(2.0, 2.5);
+    let active_dot_r = (base_dot_r + 0.6).min(3.2);
     let painter = ui.painter();
     let mut animating = false;
 
@@ -1056,18 +1056,18 @@ fn place_constellation(rect: Rect, seed: u64, specs: &[WordSpec], word_sizes: &[
                 score += f32::from(density[cy][cx]) * 190.0;
 
                 // Score dot spacing, word-word overlap, word-dot overlap, and word-line crossings.
-                let recent_start = out.len().saturating_sub(45);
-                let mid_start = out.len().saturating_sub(140);
+                let recent_start = out.len().saturating_sub(65);
+                let mid_start = out.len().saturating_sub(180);
                 let expanded_label = label_rect.expand(6.0);
 
                 for (j, &(od, olr)) in out.iter().enumerate() {
                     let dd = candidate_dot.distance(od);
                     if dd < 26.0 {
-                        let w = if j >= recent_start { 420.0 } else { 140.0 };
+                        let w = if j >= recent_start { 420.0 } else { 180.0 };
                         score += (26.0 - dd) * w;
                     }
                     if expanded_label.contains(od) {
-                        score += if j >= recent_start { 4_500.0 } else { 1_200.0 };
+                        score += if j >= recent_start { 4_500.0 } else { 1_600.0 };
                     }
                     let inter = expanded_label.intersect(olr.expand(5.0));
                     if inter.is_positive() {
@@ -1075,9 +1075,9 @@ fn place_constellation(rect: Rect, seed: u64, specs: &[WordSpec], word_sizes: &[
                         let weight = if j >= recent_start {
                             12_000.0 + area * 12.0
                         } else if j >= mid_start {
-                            900.0 + area * 1.8
+                            2_400.0 + area * 3.0
                         } else {
-                            130.0 + area * 0.15
+                            520.0 + area * 0.5
                         };
                         score += weight;
                     }
@@ -1088,7 +1088,7 @@ fn place_constellation(rect: Rect, seed: u64, specs: &[WordSpec], word_sizes: &[
                 }
 
                 // Penalize placing the new label on top of recent connecting lines.
-                let line_check_start = out.len().saturating_sub(28).max(1);
+                let line_check_start = out.len().saturating_sub(42).max(1);
                 for k in line_check_start..out.len() {
                     if segment_intersects_rect(out[k - 1].0, out[k].0, label_rect.expand(2.0)) {
                         score += 1_100.0;
@@ -1143,7 +1143,8 @@ fn best_label_for_dot(
     ];
 
     let start_rot = (rng.next_u64() as usize) % candidates.len();
-    let recent_start = existing.len().saturating_sub(45);
+    let recent_start = existing.len().saturating_sub(60);
+    let check_start = existing.len().saturating_sub(160);
     let mut best_rect = Rect::from_min_size(candidates[start_rot], size);
     let mut best_pen = f32::INFINITY;
 
@@ -1159,13 +1160,15 @@ fn best_label_for_dot(
         {
             pen += 2_500.0;
         }
-        for &(od, olr) in &existing[recent_start..] {
+        for (j, &(od, olr)) in existing.iter().enumerate().skip(check_start) {
+            let recent = j >= recent_start;
             if r.expand(4.0).contains(od) {
-                pen += 3_500.0;
+                pen += if recent { 3_500.0 } else { 1_200.0 };
             }
             let inter = r.expand(5.0).intersect(olr.expand(4.0));
             if inter.is_positive() {
-                pen += 8_000.0 + inter.width() * inter.height() * 8.0;
+                let area = inter.width() * inter.height();
+                pen += if recent { 8_000.0 + area * 8.0 } else { 1_800.0 + area * 2.5 };
             }
         }
         if pen < best_pen {
@@ -1229,10 +1232,10 @@ fn derive_stop(base: Color32) -> ColorStop {
     let s_word = if is_neutral { s.min(0.06) } else { s.clamp(0.16, 0.42) };
 
     ColorStop {
-        dot: color_with_luminance(h, s_dot, 0.055),
-        line: color_with_luminance(h, s_line, 0.27),
-        word: color_with_luminance(h, s_word, 0.45),
-        word_active: color_with_luminance(h, (s_word * 0.85).min(0.35), 0.70),
+        dot: color_with_luminance(h, s_dot, 0.080),
+        line: color_with_luminance(h, s_line, 0.28),
+        word: color_with_luminance(h, s_word, 0.47),
+        word_active: color_with_luminance(h, (s_word * 0.85).min(0.35), 0.72),
     }
 }
 
